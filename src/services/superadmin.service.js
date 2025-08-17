@@ -13,43 +13,11 @@ export const SuperAdminService = {
   },
 
   // Clinics
-  async createClinic(adminId, data) {
-    const { name, country, contactEmail, contactPhone, createDefaultClinicAdmin } = data
-
-    const clinic = await prisma.clinic.create({ data: { name, country, contactEmail, contactPhone } })
-
-    // Assign default modules where Module.isDefault = true
-    const defaults = await prisma.module.findMany({ where: { isDefault: true, status: 'active' } })
-    if (defaults.length) {
-      await prisma.clinicModule.createMany({
-        data: defaults.map(m => ({ clinicId: clinic.id, moduleId: m.id })),
-        skipDuplicates: true,
-      })
-    }
-
-    // Create default role: Clinic Admin
-    const clinicAdminRole = await prisma.clinicRole.create({
-      data: { clinicId: clinic.id, name: 'Clinic Admin' },
-    })
-
-    // Optional: default clinic admin user
-    let clinicAdminUser = null
-    if (createDefaultClinicAdmin?.email && createDefaultClinicAdmin?.password) {
-      clinicAdminUser = await prisma.clinicUser.create({
-        data: {
-          clinicId: clinic.id,
-          email: createDefaultClinicAdmin.email,
-          password: await hashPassword(createDefaultClinicAdmin.password),
-          name: createDefaultClinicAdmin.name || 'Clinic Admin',
-          roleId: clinicAdminRole.id,
-        },
-      })
-    }
-
-    await this.log(adminId, 'CLINIC_CREATE', clinic.id, { name })
-
-    return { clinic, clinicAdminRole, clinicAdminUser }
-  },
+async createClinic(adminId, data) {
+  const clinic = await prisma.clinic.create({ data });
+  await this.log(adminId, 'CLINIC_CREATE', clinic.id, data);
+  return clinic;
+},
 
   async listClinics(filter = {}) {
     const { status, q } = filter
