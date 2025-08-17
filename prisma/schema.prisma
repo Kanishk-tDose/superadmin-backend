@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserType {
+  SUPERADMIN
+  CLINIC
+}
+
+enum ClinicStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RecordStatus {
+  active
+  inactive
+}
+
+model SuperAdminUser {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Clinic {
+  id             String           @id @default(uuid())
+  name           String
+  country        String?
+  contactEmail   String?
+  contactPhone   String?
+  status         ClinicStatus     @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  modules        ClinicModule[]
+  roles          ClinicRole[]
+  users          ClinicUser[]
+  RolePermission RolePermission[]
+}
+
+model Module {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  level       Int? // 1=Module, 2=SubModule, 3=Feature
+  parentId    String?
+  route       String?
+  icon        String?
+  isDefault   Boolean      @default(false)
+  category    String?
+  actions     String[] // ["view","create","edit","delete","export"]
+  version     String? // e.g., "1.0.0"
+  status      RecordStatus @default(active)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // self-relation
+  parent         Module?          @relation("ModuleChildren", fields: [parentId], references: [id])
+  children       Module[]         @relation("ModuleChildren")
+  clinicLinks    ClinicModule[]
+  RolePermission RolePermission[]
+}
+
+model ClinicModule {
+  id        String   @id @default(uuid())
+  clinicId  String
+  moduleId  String
+  isEnabled Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, moduleId])
+}
+
+model ClinicRole {
+  id        String   @id @default(uuid())
+  clinicId  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic      Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  ClinicUser  ClinicUser[]
+
+  @@unique([clinicId, name])
+}
+
+model ClinicUser {
+  id        String   @id @default(uuid())
+  clinicId  String
+  email     String // uniqueness will be per clinic via @@unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  roleId String?
+  role   ClinicRole? @relation(fields: [roleId], references: [id])
+
+  @@unique([clinicId, email])
+}
+
+model RolePermission {
+  id       String   @id @default(uuid())
+  clinicId String
+  roleId   String
+  moduleId String
+  actions  String[] // subset of Module.actions
+
+  clinic Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  role   ClinicRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  module Module     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, moduleId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorType UserType
+  actorId   String
+  action    String
+  target    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
